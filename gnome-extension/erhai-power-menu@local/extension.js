@@ -192,6 +192,8 @@ class PowerMenuDialog extends ModalDialog.ModalDialog {
             iconName: 'weather-clear-night-symbolic',
             styleClass: 'erhai-power-tile-suspend',
             reactive: true,
+            // logind Suspend starts systemd-suspend.service. On erhai that
+            // path selects mem_sleep=deep through the system suspend harness.
             action: () => callLogin1('Suspend'),
         }));
 
