@@ -90,3 +90,7 @@ sudo ./restore.sh                              # or pass a specific /var/backups
 gnome-extensions disable erhai-power-menu@local
 rm -rf ~/.local/share/gnome-shell/extensions/erhai-power-menu@local
 ```
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
