@@ -1,0 +1,211 @@
+/* erhai Power Menu — sleek dark translucent Android-style modal */
+
+.erhai-power-dialog {
+    background-color: rgba(24, 24, 28, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 28px;
+    padding: 20px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+    min-width: 340px;
+}
+
+.erhai-power-dialog .modal-dialog-content-box {
+    padding: 4px 4px 0 4px;
+    spacing: 14px;
+}
+
+.erhai-power-dialog .modal-dialog-button-box {
+    padding-top: 0;
+    spacing: 0;
+}
+
+.erhai-power-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.72);
+    letter-spacing: 0.5px;
+    text-align: center;
+    padding-bottom: 2px;
+}
+
+.erhai-power-grid {
+    spacing: 12px;
+}
+
+.erhai-power-row {
+    spacing: 12px;
+}
+
+.erhai-power-tile {
+    background-color: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 22px;
+    padding: 20px 18px;
+    min-width: 142px;
+    min-height: 108px;
+    transition-duration: 120ms;
+}
+
+.erhai-power-tile:hover,
+.erhai-power-tile:focus {
+    background-color: rgba(255, 255, 255, 0.15);
+    border-color: rgba(255, 255, 255, 0.22);
+}
+
+.erhai-power-tile:active {
+    background-color: rgba(255, 255, 255, 0.24);
+}
+
+.erhai-power-tile-inner {
+    spacing: 10px;
+}
+
+.erhai-power-icon {
+    icon-size: 28px;
+    color: #f2f2f7;
+}
+
+.erhai-power-label {
+    font-size: 14px;
+    font-weight: 600;
+    color: #f2f2f7;
+    text-align: center;
+}
+
+.erhai-power-tile-lock .erhai-power-icon {
+    color: #64d2ff;
+}
+
+.erhai-power-tile-suspend .erhai-power-icon {
+    color: #bf9aff;
+}
+
+.erhai-power-tile-restart .erhai-power-icon {
+    color: #ffb84d;
+}
+
+.erhai-power-tile-poweroff {
+    background-color: rgba(255, 69, 58, 0.16);
+    border-color: rgba(255, 69, 58, 0.30);
+}
+
+.erhai-power-tile-poweroff:hover,
+.erhai-power-tile-poweroff:focus {
+    background-color: rgba(255, 69, 58, 0.28);
+    border-color: rgba(255, 69, 58, 0.50);
+}
+
+.erhai-power-tile-poweroff:active {
+    background-color: rgba(255, 69, 58, 0.42);
+}
+
+.erhai-power-tile-poweroff .erhai-power-icon,
+.erhai-power-tile-poweroff .erhai-power-label {
+    color: #ff6961;
+}
+
+.erhai-power-tile:insensitive {
+    opacity: 0.4;
+}
+
+.erhai-power-cancel {
+    background-color: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    padding: 12px 18px;
+    margin-top: 2px;
+    font-size: 14px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.88);
+    transition-duration: 120ms;
+}
+
+.erhai-power-cancel:hover,
+.erhai-power-cancel:focus {
+    background-color: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.20);
+}
+
+.erhai-power-cancel:active {
+    background-color: rgba(255, 255, 255, 0.24);
+}
+
+/* Light theme (follows org.gnome.desktop.interface color-scheme / gtk-theme) */
+
+.erhai-power-dialog.erhai-light {
+    background-color: rgba(248, 248, 250, 0.94);
+    border: 1px solid rgba(0, 0, 0, 0.10);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.22);
+}
+
+.erhai-power-dialog.erhai-light .erhai-power-title {
+    color: rgba(0, 0, 0, 0.62);
+}
+
+.erhai-power-dialog.erhai-light .erhai-power-tile {
+    background-color: rgba(0, 0, 0, 0.05);
+    border: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.erhai-power-dialog.erhai-light .erhai-power-tile:hover,
+.erhai-power-dialog.erhai-light .erhai-power-tile:focus {
+    background-color: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.14);
+}
+
+.erhai-power-dialog.erhai-light .erhai-power-tile:active {
+    background-color: rgba(0, 0, 0, 0.16);
+}
+
+.erhai-power-dialog.erhai-light .erhai-power-icon,
+.erhai-power-dialog.erhai-light .erhai-power-label {
+    color: #1c1c1e;
+}
+
+.erhai-power-dialog.erhai-light .erhai-power-tile-lock .erhai-power-icon {
+    color: #007aff;
+}
+
+.erhai-power-dialog.erhai-light .erhai-power-tile-suspend .erhai-power-icon {
+    color: #7a4ce0;
+}
+
+.erhai-power-dialog.erhai-light .erhai-power-tile-restart .erhai-power-icon {
+    color: #c97a00;
+}
+
+.erhai-power-dialog.erhai-light .erhai-power-tile-poweroff {
+    background-color: rgba(255, 59, 48, 0.12);
+    border-color: rgba(255, 59, 48, 0.26);
+}
+
+.erhai-power-dialog.erhai-light .erhai-power-tile-poweroff:hover,
+.erhai-power-dialog.erhai-light .erhai-power-tile-poweroff:focus {
+    background-color: rgba(255, 59, 48, 0.20);
+    border-color: rgba(255, 59, 48, 0.42);
+}
+
+.erhai-power-dialog.erhai-light .erhai-power-tile-poweroff:active {
+    background-color: rgba(255, 59, 48, 0.30);
+}
+
+.erhai-power-dialog.erhai-light .erhai-power-tile-poweroff .erhai-power-icon,
+.erhai-power-dialog.erhai-light .erhai-power-tile-poweroff .erhai-power-label {
+    color: #d93025;
+}
+
+.erhai-power-dialog.erhai-light .erhai-power-cancel {
+    background-color: rgba(0, 0, 0, 0.06);
+    border: 1px solid rgba(0, 0, 0, 0.06);
+    color: rgba(0, 0, 0, 0.85);
+}
+
+.erhai-power-dialog.erhai-light .erhai-power-cancel:hover,
+.erhai-power-dialog.erhai-light .erhai-power-cancel:focus {
+    background-color: rgba(0, 0, 0, 0.11);
+    border-color: rgba(0, 0, 0, 0.14);
+}
+
+.erhai-power-dialog.erhai-light .erhai-power-cancel:active {
+    background-color: rgba(0, 0, 0, 0.17);
+}
