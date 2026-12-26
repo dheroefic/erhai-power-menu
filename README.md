@@ -2,10 +2,13 @@
 
 Android-style system power menu modal for the **OnePlus Pad 3 (`erhai`)** running Ubuntu / GNOME Shell, triggered by a **2 s hold** on the hardware power button.
 
+> **Disclaimer:** Back up your device yourself before running `apply.sh` or `uninstall.sh`. These scripts try to snapshot the current watcher, service, and extension, but that backup can fail or be incomplete. Any data loss, broken boot, or device damage is **not the developer's responsibility**.
+
 ## Features
 
 - **System modal (`erhai-power-menu@local` GNOME Shell extension)**
-  - Touch-friendly 2×2 card layout: **Lock**, **Suspend** (`mem_sleep=deep` via `systemd-logind`), **Restart**, and **Power Off** + **Cancel**.
+  - Touch-friendly card layout: **Lock**, **Suspend** (`mem_sleep=deep` via `systemd-logind`), **Logout**, **Restart**, and **Power Off** + **Cancel**.
+  - **Restart** and **Power Off** ask for a second confirmation and warn that unsaved work may be lost.
   - **No 60 s auto-shutdown countdown** (unlike GNOME's built-in `EndSessionDialog`).
   - **Automatic light/dark theme** following `org.gnome.desktop.interface` `color-scheme` (with `gtk-theme` `-dark` fallback), updating live when the system theme changes.
   - **Easy dismissal**: tap/click outside the card, press `Escape`, tap **Cancel**, or toggle again with a 2 s hold.
@@ -42,7 +45,9 @@ uninstall.sh           # Restores the original watcher and removes the extension
 sudo ./apply.sh
 ```
 
-`apply.sh` must be run with `sudo` from the desktop user account. It:
+`apply.sh` must be run with `sudo` from the desktop user account. Keep your own full device backup first; do not rely only on the script snapshot.
+
+It:
 
 1. Snapshots the **current** watcher, systemd unit, logind drop-in, GNOME extension files, and `enabled-extensions` into `/var/backups/erhai-power-menu-<timestamp>/`.
 2. Installs the patched watcher and the `erhai-power-menu@local` extension for that user.

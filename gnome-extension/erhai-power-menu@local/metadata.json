@@ -1,7 +1,7 @@
 {
   "uuid": "erhai-power-menu@local",
   "name": "erhai Power Menu",
-  "description": "Android-style touch-friendly system power menu modal (Lock, Suspend, Restart, Power Off) triggered via D-Bus org.erhai.PowerMenu.",
+  "description": "Android-style touch-friendly system power menu modal (Lock, Suspend, Logout, Restart, Power Off) triggered via D-Bus org.erhai.PowerMenu.",
   "shell-version": [
     "48",
     "49",
@@ -12,5 +12,5 @@
     "user",
     "unlock-dialog"
   ],
-  "version": 1
+  "version": 2
 }

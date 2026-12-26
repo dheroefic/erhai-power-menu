@@ -2,6 +2,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
+import Pango from 'gi://Pango';
 import St from 'gi://St';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -57,6 +58,41 @@ function callLogin1(method) {
     );
 }
 
+function makeLabel({text, styleClass}) {
+    const label = new St.Label({
+        text,
+        style_class: styleClass,
+        x_align: Clutter.ActorAlign.CENTER,
+        x_expand: true,
+    });
+    // St.Label defaults to END ellipsize; letter-spacing can make the
+    // allocated natural width a few pixels too small and clip "Power".
+    label.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+    return label;
+}
+
+function callSessionLogout() {
+    // Mode 1 = no gnome-session prompt; the power menu is already the prompt.
+    Gio.DBus.session.call(
+        'org.gnome.SessionManager',
+        '/org/gnome/SessionManager',
+        'org.gnome.SessionManager',
+        'Logout',
+        new GLib.Variant('(u)', [1]),
+        null,
+        Gio.DBusCallFlags.NONE,
+        -1,
+        null,
+        (conn, res) => {
+            try {
+                conn.call_finish(res);
+            } catch (e) {
+                logError(e, 'erhai-power-menu: SessionManager.Logout failed');
+            }
+        }
+    );
+}
+
 const PowerMenuDialog = GObject.registerClass(
 class PowerMenuDialog extends ModalDialog.ModalDialog {
     _init(onClosed, isDark = true) {
@@ -71,6 +107,7 @@ class PowerMenuDialog extends ModalDialog.ModalDialog {
         this._onClosed = onClosed;
         this._acted = false;
         this._outsidePress = false;
+        this._confirming = false;
 
         // Track clicks/taps on the backdrop outside the visible card (_dialog),
         // not the full-screen dialogLayout wrapper.
@@ -82,7 +119,10 @@ class PowerMenuDialog extends ModalDialog.ModalDialog {
             const type = event.type();
             if (type === Clutter.EventType.KEY_PRESS &&
                 event.get_key_symbol() === Clutter.KEY_Escape) {
-                this.close();
+                if (this._confirming)
+                    this._showMenu();
+                else
+                    this.close();
                 return Clutter.EVENT_STOP;
             }
             if (type === Clutter.EventType.BUTTON_PRESS ||
@@ -111,12 +151,23 @@ class PowerMenuDialog extends ModalDialog.ModalDialog {
         });
         this.connect('destroy', () => this._disconnectStage());
 
-        const title = new St.Label({
+        this.buttonLayout.hide();
+        this._showMenu();
+    }
+
+    _clearContent() {
+        this.contentLayout.destroy_all_children();
+    }
+
+    _showMenu() {
+        this._acted = false;
+        this._confirming = false;
+        this._clearContent();
+
+        this.contentLayout.add_child(makeLabel({
             text: 'Power',
-            style_class: 'erhai-power-title',
-            x_align: Clutter.ActorAlign.CENTER,
-        });
-        this.contentLayout.add_child(title);
+            styleClass: 'erhai-power-title',
+        }));
 
         const isLocked = Boolean(Main.screenShield?.locked);
 
@@ -125,14 +176,7 @@ class PowerMenuDialog extends ModalDialog.ModalDialog {
             style_class: 'erhai-power-grid',
         });
 
-        const row1 = new St.BoxLayout({
-            layout_manager: new Clutter.BoxLayout({
-                orientation: Clutter.Orientation.HORIZONTAL,
-                homogeneous: true,
-                spacing: 12,
-            }),
-            style_class: 'erhai-power-row',
-        });
+        const row1 = this._makeRow();
         row1.add_child(this._makeTile({
             label: 'Lock',
             iconName: 'system-lock-screen-symbolic',
@@ -151,31 +195,45 @@ class PowerMenuDialog extends ModalDialog.ModalDialog {
             action: () => callLogin1('Suspend'),
         }));
 
-        const row2 = new St.BoxLayout({
-            layout_manager: new Clutter.BoxLayout({
-                orientation: Clutter.Orientation.HORIZONTAL,
-                homogeneous: true,
-                spacing: 12,
-            }),
-            style_class: 'erhai-power-row',
-        });
+        const row2 = this._makeRow();
+        row2.add_child(this._makeTile({
+            label: 'Logout',
+            iconName: 'system-log-out-symbolic',
+            styleClass: 'erhai-power-tile-logout',
+            reactive: !isLocked,
+            action: () => callSessionLogout(),
+        }));
         row2.add_child(this._makeTile({
             label: 'Restart',
             iconName: 'system-reboot-symbolic',
             styleClass: 'erhai-power-tile-restart',
             reactive: true,
+            confirm: {
+                title: 'Restart this device?',
+                body: 'Unsaved work may be lost.',
+                confirmLabel: 'Restart',
+            },
             action: () => callLogin1('Reboot'),
         }));
-        row2.add_child(this._makeTile({
+
+        const row3 = this._makeRow();
+        row3.add_child(this._makeTile({
             label: 'Power Off',
             iconName: 'system-shutdown-symbolic',
             styleClass: 'erhai-power-tile-poweroff',
             reactive: true,
+            confirm: {
+                title: 'Power off this device?',
+                body: 'Unsaved work may be lost.',
+                confirmLabel: 'Power Off',
+                destructive: true,
+            },
             action: () => callLogin1('PowerOff'),
         }));
 
         grid.add_child(row1);
         grid.add_child(row2);
+        grid.add_child(row3);
         this.contentLayout.add_child(grid);
 
         const cancelBtn = new St.Button({
@@ -186,10 +244,64 @@ class PowerMenuDialog extends ModalDialog.ModalDialog {
         });
         cancelBtn.connect('clicked', () => this.close());
         this.contentLayout.add_child(cancelBtn);
-
-        // Hide empty bottom button bar inherited from ModalDialog.
-        this.buttonLayout.hide();
         this.setInitialKeyFocus(cancelBtn);
+    }
+
+    _showConfirm({title, body, confirmLabel, destructive, action}) {
+        this._acted = false;
+        this._confirming = true;
+        this._clearContent();
+
+        this.contentLayout.add_child(makeLabel({
+            text: title,
+            styleClass: 'erhai-power-confirm-title',
+        }));
+        this.contentLayout.add_child(makeLabel({
+            text: body,
+            styleClass: 'erhai-power-confirm-body',
+        }));
+
+        const row = this._makeRow();
+        const backBtn = new St.Button({
+            label: 'Back',
+            style_class: 'erhai-power-cancel',
+            can_focus: true,
+            x_expand: true,
+        });
+        backBtn.connect('clicked', () => this._showMenu());
+        const confirmBtn = new St.Button({
+            label: confirmLabel,
+            style_class: destructive
+                ? 'erhai-power-confirm erhai-power-confirm-destructive'
+                : 'erhai-power-confirm',
+            can_focus: true,
+            x_expand: true,
+        });
+        confirmBtn.connect('clicked', () => {
+            if (this._acted)
+                return;
+            this._acted = true;
+            this.close();
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 120, () => {
+                action();
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+        row.add_child(backBtn);
+        row.add_child(confirmBtn);
+        this.contentLayout.add_child(row);
+        this.setInitialKeyFocus(confirmBtn);
+    }
+
+    _makeRow() {
+        return new St.BoxLayout({
+            layout_manager: new Clutter.BoxLayout({
+                orientation: Clutter.Orientation.HORIZONTAL,
+                homogeneous: true,
+                spacing: 12,
+            }),
+            style_class: 'erhai-power-row',
+        });
     }
 
     // GNOME Shell 50 routes modal events through Main.keyboard.maybeHandleEvent.
@@ -233,7 +345,7 @@ class PowerMenuDialog extends ModalDialog.ModalDialog {
         this._outsidePress = false;
     }
 
-    _makeTile({label, iconName, styleClass, reactive, action}) {
+    _makeTile({label, iconName, styleClass, reactive, action, confirm = null}) {
         const inner = new St.BoxLayout({
             orientation: Clutter.Orientation.VERTICAL,
             style_class: 'erhai-power-tile-inner',
@@ -265,6 +377,10 @@ class PowerMenuDialog extends ModalDialog.ModalDialog {
         btn.connect('clicked', () => {
             if (this._acted)
                 return;
+            if (confirm) {
+                this._showConfirm({...confirm, action});
+                return;
+            }
             this._acted = true;
             this.close();
             // Let the dialog close transition begin before locking/suspending.

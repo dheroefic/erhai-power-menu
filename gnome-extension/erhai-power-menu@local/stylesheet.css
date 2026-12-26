@@ -12,6 +12,7 @@
 .erhai-power-dialog .modal-dialog-content-box {
     padding: 4px 4px 0 4px;
     spacing: 14px;
+    max-width: none;
 }
 
 .erhai-power-dialog .modal-dialog-button-box {
@@ -23,7 +24,6 @@
     font-size: 15px;
     font-weight: 700;
     color: rgba(255, 255, 255, 0.72);
-    letter-spacing: 0.5px;
     text-align: center;
     padding-bottom: 2px;
 }
@@ -84,6 +84,10 @@
     color: #ffb84d;
 }
 
+.erhai-power-tile-logout .erhai-power-icon {
+    color: #7ddea2;
+}
+
 .erhai-power-tile-poweroff {
     background-color: rgba(255, 69, 58, 0.16);
     border-color: rgba(255, 69, 58, 0.30);
@@ -130,6 +134,48 @@
     background-color: rgba(255, 255, 255, 0.24);
 }
 
+.erhai-power-confirm-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: #f2f2f7;
+    text-align: center;
+}
+
+.erhai-power-confirm-body {
+    font-size: 14px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.72);
+    text-align: center;
+    padding: 0 8px 4px 8px;
+}
+
+.erhai-power-confirm {
+    background-color: rgba(255, 184, 77, 0.20);
+    border: 1px solid rgba(255, 184, 77, 0.36);
+    border-radius: 16px;
+    padding: 12px 18px;
+    margin-top: 2px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffd08a;
+}
+
+.erhai-power-confirm:hover,
+.erhai-power-confirm:focus {
+    background-color: rgba(255, 184, 77, 0.32);
+}
+
+.erhai-power-confirm-destructive {
+    background-color: rgba(255, 69, 58, 0.22);
+    border-color: rgba(255, 69, 58, 0.40);
+    color: #ff8a84;
+}
+
+.erhai-power-confirm-destructive:hover,
+.erhai-power-confirm-destructive:focus {
+    background-color: rgba(255, 69, 58, 0.34);
+}
+
 /* Light theme (follows org.gnome.desktop.interface color-scheme / gtk-theme) */
 
 .erhai-power-dialog.erhai-light {
@@ -174,6 +220,10 @@
     color: #c97a00;
 }
 
+.erhai-power-dialog.erhai-light .erhai-power-tile-logout .erhai-power-icon {
+    color: #1f8a4c;
+}
+
 .erhai-power-dialog.erhai-light .erhai-power-tile-poweroff {
     background-color: rgba(255, 59, 48, 0.12);
     border-color: rgba(255, 59, 48, 0.26);
@@ -208,4 +258,24 @@
 
 .erhai-power-dialog.erhai-light .erhai-power-cancel:active {
     background-color: rgba(0, 0, 0, 0.17);
+}
+
+.erhai-power-dialog.erhai-light .erhai-power-confirm-title {
+    color: #1c1c1e;
+}
+
+.erhai-power-dialog.erhai-light .erhai-power-confirm-body {
+    color: rgba(0, 0, 0, 0.62);
+}
+
+.erhai-power-dialog.erhai-light .erhai-power-confirm {
+    background-color: rgba(201, 122, 0, 0.12);
+    border-color: rgba(201, 122, 0, 0.28);
+    color: #9a5d00;
+}
+
+.erhai-power-dialog.erhai-light .erhai-power-confirm-destructive {
+    background-color: rgba(255, 59, 48, 0.12);
+    border-color: rgba(255, 59, 48, 0.28);
+    color: #d93025;
 }
