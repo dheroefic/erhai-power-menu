@@ -63,6 +63,7 @@ class PowerMenuDialog extends ModalDialog.ModalDialog {
         super._init({
             styleClass: 'erhai-power-dialog',
             destroyOnClose: true,
+            shouldFadeIn: false,
         });
 
         this.setDark(isDark);
@@ -189,6 +190,20 @@ class PowerMenuDialog extends ModalDialog.ModalDialog {
         // Hide empty bottom button bar inherited from ModalDialog.
         this.buttonLayout.hide();
         this.setInitialKeyFocus(cancelBtn);
+    }
+
+    // GNOME Shell 50 routes modal events through Main.keyboard.maybeHandleEvent.
+    // The gjsosk extension replaces that hook and throws
+    // "Argument descendant may not be null" when get_event_actor() is null,
+    // which aborted modal event delivery after the dialog opened.
+    vfunc_captured_event(event) {
+        try {
+            if (Main.keyboard?.maybeHandleEvent?.(event))
+                return Clutter.EVENT_STOP;
+        } catch (e) {
+            logError(e, 'erhai-power-menu: keyboard event hook failed');
+        }
+        return Clutter.EVENT_PROPAGATE;
     }
 
     setDark(isDark) {
@@ -323,10 +338,16 @@ export default class ErhaiPowerMenuExtension extends Extension {
         if (this._dialog)
             return;
         const dark = this._ifaceSettings ? isSystemDark(this._ifaceSettings) : true;
-        this._dialog = new PowerMenuDialog(() => {
-            this._dialog = null;
+        const dlg = new PowerMenuDialog(() => {
+            if (this._dialog === dlg)
+                this._dialog = null;
         }, dark);
-        this._dialog.open();
+        this._dialog = dlg;
+        if (!dlg.open()) {
+            logError(new Error('pushModal failed'), 'erhai-power-menu: could not open dialog');
+            this._dialog = null;
+            dlg.destroy();
+        }
     }
 
     Close() {

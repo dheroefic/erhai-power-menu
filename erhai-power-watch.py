@@ -336,6 +336,28 @@ def hold_menu_seconds(conf=None):
     return v if v > 0 else 0.0
 
 
+def clear_stale_blank_marker():
+    """Drop /run/erhai-panel.state when the marker says blanked but the panel is lit.
+
+    A service restart in the middle of a blank (or a compositor that brought the
+    CRTC back on its own) can leave that pair behind.  toggle then takes the `on`
+    path, so the next short press appears to do nothing, and a 2 s hold skips the
+    wake path because blanked() also requires brightness == 0.
+    """
+    if not os.path.exists(STATE):
+        return False
+    brightness = read_brightness()
+    if brightness is None or brightness == 0:
+        return False
+    try:
+        os.unlink(STATE)
+    except OSError as exc:
+        log(f'stale blank marker: cannot clear {STATE}: {exc}')
+        return False
+    log(f'stale blank marker cleared (panel lit, brightness={brightness})')
+    return True
+
+
 def open_kmsg(path=KMSG):
     """Non-blocking fd for /dev/kmsg, or None (then that detector is off)."""
     try:
@@ -723,6 +745,7 @@ class PowerMenuHold:
                 self.pressed = True
                 self.since = self.now()
                 self.fired = False
+                log('power key down -> menu hold %.3gs' % self.seconds)
             return None
         if value == 0:
             should_toggle = self.pressed and not self.fired
@@ -739,8 +762,9 @@ class PowerMenuHold:
         if self.now() - self.since < self.seconds:
             return False
         self.fired = True
-        log(f'power key held {self.seconds:g}s -> power menu')
-        survlog_nowait('powerwatch MENU-HOLD %gs' % self.seconds)
+        held = self.now() - self.since
+        log(f'power key held {held:.3f}s (threshold {self.seconds:g}s) -> power menu')
+        survlog_nowait('powerwatch MENU-HOLD %.3fs' % held)
         if self.runner is not None:
             self.runner()
         return True
@@ -987,6 +1011,7 @@ def main(argv=None):
                      cmd=shlex.split(a.reboot_cmd) if a.reboot_cmd else None)
 
     def open_menu():
+        clear_stale_blank_marker()
         was_blanked = guard is not None and guard.blanked()
         if was_blanked:
             if integrity is not None:
@@ -994,7 +1019,9 @@ def main(argv=None):
                 integrity.last = None
                 integrity.pending.clear()
             wake_cmd = panel_cmd + ['on'] if panel_cmd == list(TOGGLE) else panel_cmd
+            t0 = time.monotonic()
             run_toggle(wake_cmd, guard)
+            log('power menu: woke blanked panel in %.3fs' % (time.monotonic() - t0))
         cur_uid, cur_gid = session_ids()
         show_power_menu(cur_uid, cur_gid,
                         method='Show' if was_blanked else 'Toggle',
@@ -1013,6 +1040,7 @@ def main(argv=None):
     print('erhai-power-watch: press-and-hold escape %s'
           % (f'at {hold.seconds:g}s -> {" ".join(hold.cmd)}'
              if hold.seconds > 0 else 'DISABLED'), flush=True)
+    clear_stale_blank_marker()
     if guard is None:
         print('erhai-power-watch: panel input guard DISABLED', flush=True)
     else:
@@ -1071,6 +1099,7 @@ def main(argv=None):
                 """One KEY_POWER press: the panel transition, run INLINE."""
                 print('KEY_POWER press -> toggle', flush=True)
                 survlog_nowait('powerwatch KEY_POWER ts=%d' % int(time.time()))
+                clear_stale_blank_marker()
                 if integrity is not None:
                     # A press is OUR transition: ignore the detectors
                     # for its duration (the lit-panel-with-state window
@@ -1165,6 +1194,15 @@ def main(argv=None):
                         hold.feed(etype, code, value)
                         if menu_hold.feed(etype, code, value) == 'toggle':
                             press_with_backlog()
+                        else:
+                            # One select() wakeup can hide a press+release pair
+                            # behind a single 24-byte read.  Drain the rest now
+                            # so a short tap is not delayed until the next poll
+                            # and a hold timer is not started from a stale press.
+                            for q_etype, q_code, q_value in pending_events(f, size, fmt):
+                                hold.feed(q_etype, q_code, q_value)
+                                if menu_hold.feed(q_etype, q_code, q_value) == 'toggle':
+                                    press_with_backlog()
                     elif kmsg_fd is not None and r == kmsg_fd:
                         try:
                             chunk = os.read(kmsg_fd, 65536)

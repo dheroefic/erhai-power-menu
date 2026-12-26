@@ -32,28 +32,23 @@ gnome-extension/erhai-power-menu@local/
   extension.js
   stylesheet.css
 erhai-power-watch.py   # Patched power-button daemon (2 s menu hold, 8 s reboot escape)
-apply.sh               # Backs up existing configs, installs watcher, restarts service
-restore.sh             # Restores backup and restarts erhai-power-toggle.service
+apply.sh               # Backs up current system + user state, then installs
+uninstall.sh           # Restores the original watcher and removes the extension
 ```
 
 ## Installation
-
-### 1. Install the GNOME Shell extension
-
-```bash
-cp -r gnome-extension/erhai-power-menu@local ~/.local/share/gnome-shell/extensions/
-gnome-extensions enable erhai-power-menu@local
-```
-
-> On Wayland, log out and log back in (or reboot) so GNOME Shell discovers the new extension.
-
-### 2. Install the patched power-button watcher
 
 ```bash
 sudo ./apply.sh
 ```
 
-`apply.sh` validates Python syntax, saves a timestamped root-owned backup of `/usr/local/sbin/erhai-power-watch.py`, `/etc/systemd/system/erhai-power-toggle.service`, and `/etc/systemd/logind.conf.d/10-erhai-powerkey.conf` to `/var/backups/erhai-power-menu-<timestamp>/`, installs the watcher, and restarts `erhai-power-toggle.service`.
+`apply.sh` must be run with `sudo` from the desktop user account. It:
+
+1. Snapshots the **current** watcher, systemd unit, logind drop-in, GNOME extension files, and `enabled-extensions` into `/var/backups/erhai-power-menu-<timestamp>/`.
+2. Installs the patched watcher and the `erhai-power-menu@local` extension for that user.
+3. Restarts `erhai-power-toggle.service`.
+
+> On Wayland, log out and log back in (or reboot) so GNOME Shell discovers the new extension.
 
 ## Configuration
 
@@ -83,13 +78,13 @@ Check watcher logs:
 journalctl -u erhai-power-toggle.service -n 30 --no-pager
 ```
 
-## Rollback / Uninstall
+## Uninstall
 
 ```bash
-sudo ./restore.sh                              # or pass a specific /var/backups/erhai-power-menu-<ts> dir
-gnome-extensions disable erhai-power-menu@local
-rm -rf ~/.local/share/gnome-shell/extensions/erhai-power-menu@local
+sudo ./uninstall.sh
 ```
+
+`uninstall.sh` restores the original power-button watcher and removes the GNOME extension. On Wayland, log out and back in afterwards so GNOME Shell drops the extension.
 
 ## License
 
