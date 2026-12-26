@@ -16,6 +16,9 @@ const DBUS_IFACE = `
     <method name="Show"/>
     <method name="Close"/>
     <method name="Toggle"/>
+    <method name="IsOpen">
+      <arg type="b" direction="out"/>
+    </method>
   </interface>
 </node>`;
 
@@ -66,7 +69,7 @@ function makeLabel({text, styleClass}) {
         x_expand: true,
     });
     // St.Label defaults to END ellipsize; letter-spacing can make the
-    // allocated natural width a few pixels too small and clip "Power".
+    // allocated natural width a few pixels too small and clip "Power Menu".
     label.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
     return label;
 }
@@ -106,50 +109,12 @@ class PowerMenuDialog extends ModalDialog.ModalDialog {
 
         this._onClosed = onClosed;
         this._acted = false;
-        this._outsidePress = false;
         this._confirming = false;
 
-        // Track clicks/taps on the backdrop outside the visible card (_dialog),
-        // not the full-screen dialogLayout wrapper.
-        this._stageCaptureId = global.stage.connect('captured-event', (_actor, event) => {
-            if (this.state !== ModalDialog.State.OPENED &&
-                this.state !== ModalDialog.State.OPENING)
-                return Clutter.EVENT_PROPAGATE;
-
-            const type = event.type();
-            if (type === Clutter.EventType.KEY_PRESS &&
-                event.get_key_symbol() === Clutter.KEY_Escape) {
-                if (this._confirming)
-                    this._showMenu();
-                else
-                    this.close();
-                return Clutter.EVENT_STOP;
-            }
-            if (type === Clutter.EventType.BUTTON_PRESS ||
-                type === Clutter.EventType.TOUCH_BEGIN) {
-                this._outsidePress = !this._isInsideCard(event);
-                return this._outsidePress
-                    ? Clutter.EVENT_STOP
-                    : Clutter.EVENT_PROPAGATE;
-            }
-            if (type === Clutter.EventType.BUTTON_RELEASE ||
-                type === Clutter.EventType.TOUCH_END) {
-                const dismiss = this._outsidePress && !this._isInsideCard(event);
-                this._outsidePress = false;
-                if (dismiss) {
-                    this.close();
-                    return Clutter.EVENT_STOP;
-                }
-            }
-            return Clutter.EVENT_PROPAGATE;
-        });
-
         this.connect('closed', () => {
-            this._disconnectStage();
             if (this._onClosed)
                 this._onClosed();
         });
-        this.connect('destroy', () => this._disconnectStage());
 
         this.buttonLayout.hide();
         this._showMenu();
@@ -165,7 +130,7 @@ class PowerMenuDialog extends ModalDialog.ModalDialog {
         this._clearContent();
 
         this.contentLayout.add_child(makeLabel({
-            text: 'Power',
+            text: 'Power Menu',
             styleClass: 'erhai-power-title',
         }));
 
@@ -310,6 +275,10 @@ class PowerMenuDialog extends ModalDialog.ModalDialog {
     // The gjsosk extension replaces that hook and throws
     // "Argument descendant may not be null" when get_event_actor() is null,
     // which aborted modal event delivery after the dialog opened.
+    //
+    // Backdrop dismiss lives here rather than on global.stage captured-event:
+    // the modal grab delivers press/tap events to this dialog, while a stage
+    // listener can miss the matching release and leave the menu open.
     vfunc_captured_event(event) {
         try {
             if (Main.keyboard?.maybeHandleEvent?.(event))
@@ -317,11 +286,45 @@ class PowerMenuDialog extends ModalDialog.ModalDialog {
         } catch (e) {
             logError(e, 'erhai-power-menu: keyboard event hook failed');
         }
+
+        if (this.state !== ModalDialog.State.OPENED &&
+            this.state !== ModalDialog.State.OPENING)
+            return Clutter.EVENT_PROPAGATE;
+
+        const type = event.type();
+        if (type === Clutter.EventType.KEY_PRESS &&
+            event.get_key_symbol() === Clutter.KEY_Escape) {
+            if (this._confirming)
+                this._showMenu();
+            else
+                this.close();
+            return Clutter.EVENT_STOP;
+        }
+        if ((type === Clutter.EventType.BUTTON_PRESS ||
+             type === Clutter.EventType.TOUCH_BEGIN) &&
+            !this._isInsideCard(event)) {
+            this.close();
+            return Clutter.EVENT_STOP;
+        }
         return Clutter.EVENT_PROPAGATE;
     }
 
+    _cardActor() {
+        const layout = this.dialogLayout;
+        if (layout?._dialog)
+            return layout._dialog;
+        const n = layout?.get_n_children?.() ?? 0;
+        for (let i = 0; i < n; i++) {
+            const child = layout.get_child_at_index(i);
+            if (child.has_style_class_name('erhai-power-dialog') ||
+                child.has_style_class_name('modal-dialog'))
+                return child;
+        }
+        return n > 0 ? layout.get_child_at_index(0) : null;
+    }
+
     setDark(isDark) {
-        const card = this.dialogLayout._dialog || this.dialogLayout;
+        const card = this._cardActor() || this.dialogLayout;
         if (isDark) {
             card.remove_style_class_name('erhai-light');
             card.add_style_class_name('erhai-dark');
@@ -332,19 +335,24 @@ class PowerMenuDialog extends ModalDialog.ModalDialog {
     }
 
     _isInsideCard(event) {
-        const card = this.dialogLayout._dialog || this.dialogLayout;
+        const card = this._cardActor();
+        if (!card)
+            return true;
+
+        const source = event.get_source?.() ?? null;
+        if (source) {
+            try {
+                if (source === card || card.contains(source))
+                    return true;
+            } catch (_e) {
+                // contains() throws if the source actor is already gone.
+            }
+        }
+
         const [ex, ey] = event.get_coords();
         const [cx, cy] = card.get_transformed_position();
         const [cw, ch] = card.get_transformed_size();
         return ex >= cx && ex <= cx + cw && ey >= cy && ey <= cy + ch;
-    }
-
-    _disconnectStage() {
-        if (this._stageCaptureId) {
-            global.stage.disconnect(this._stageCaptureId);
-            this._stageCaptureId = 0;
-        }
-        this._outsidePress = false;
     }
 
     _makeTile({label, iconName, styleClass, reactive, action, confirm = null}) {
@@ -481,5 +489,9 @@ export default class ErhaiPowerMenuExtension extends Extension {
             this.Close();
         else
             this.Show();
+    }
+
+    IsOpen() {
+        return this._dialog !== null;
     }
 }

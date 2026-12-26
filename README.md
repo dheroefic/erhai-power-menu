@@ -11,14 +11,14 @@ Android-style system power menu modal for the **OnePlus Pad 3 (`erhai`)** runnin
   - **Restart** and **Power Off** ask for a second confirmation and warn that unsaved work may be lost.
   - **No 60 s auto-shutdown countdown** (unlike GNOME's built-in `EndSessionDialog`).
   - **Automatic light/dark theme** following `org.gnome.desktop.interface` `color-scheme` (with `gtk-theme` `-dark` fallback), updating live when the system theme changes.
-  - **Easy dismissal**: tap/click outside the card, press `Escape`, tap **Cancel**, or toggle again with a 2 s hold.
+  - **Easy dismissal**: tap/click outside the card, press `Escape`, tap **Cancel**, press the power button again, or toggle again with a 2 s hold.
   - **Works on the lock screen** (`session-modes: ["user", "unlock-dialog"]`, disables **Lock** when already locked).
   - **Auto-closes** when the screen blanks (`org.gnome.ScreenSaver.ActiveChanged`).
-  - Exposed on the session bus at `org.gnome.Shell` → `/org/erhai/PowerMenu` (`org.erhai.PowerMenu`: `Show()`, `Close()`, `Toggle()`).
+  - Exposed on the session bus at `org.gnome.Shell` → `/org/erhai/PowerMenu` (`org.erhai.PowerMenu`: `Show()`, `Close()`, `Toggle()`, `IsOpen()`).
 
 - **Power button watcher (`erhai-power-watch.py`)**
   - Based on `oneplus-erhai-desktop`'s `/usr/local/sbin/erhai-power-watch.py` (keeps `PanelInputGuard`, `BlankIntegrity`, `PipelineWatch`, backlog draining, and the 8 s clean-reboot escape hatch intact).
-  - **Short press** (on release): toggles the panel as before (`erhai-panel-power.sh`), so holding doesn't blank/wake the screen before the modal opens.
+  - **Short press** (on release): dismisses the power menu if it is open; otherwise toggles the panel as before (`erhai-panel-power.sh`), so holding doesn't blank/wake the screen before the modal opens.
   - **2 s hold** (configurable): wakes the panel if blanked (`Show`), otherwise `Toggle`s the power menu modal.
   - **8 s hold**: triggers `systemctl reboot --ignore-inhibitors` as the blind emergency escape hatch.
 

@@ -777,6 +777,31 @@ class PowerMenuHold:
         return max(0.01, min(default, remaining))
 
 
+def power_menu_is_open(uid, gid, rt=None):
+    """True when the power menu modal is currently showing.
+
+    A short power press while the menu is open should dismiss it instead of
+    blanking the panel.  The query is bounded so a frozen shell cannot stall
+    the normal blank/wake path for long; on any failure the press falls
+    through to the usual panel toggle.
+    """
+    rt = rt or f'/run/user/{uid}'
+    if not os.path.exists(os.path.join(rt, 'bus')):
+        return False
+    argv = ['setpriv', f'--reuid={uid}', f'--regid={gid}', '--init-groups'] \
+        + _session_env(uid, rt) + [
+            'timeout', '1', 'gdbus', 'call', '--session',
+            '--dest', MENU_DBUS_DEST,
+            '--object-path', MENU_DBUS_PATH,
+            '--method', f'{MENU_DBUS_IFACE}.IsOpen',
+        ]
+    try:
+        out = subprocess.run(argv, capture_output=True, text=True, timeout=2)
+    except Exception:
+        return False
+    return 'true' in (out.stdout or '')
+
+
 def show_power_menu(uid, gid, rt=None, method='Toggle', cmd=None):
     """Trigger the erhai Power Menu modal over the session bus (non-blocking)."""
     if cmd is not None:
@@ -1100,6 +1125,17 @@ def main(argv=None):
                 print('KEY_POWER press -> toggle', flush=True)
                 survlog_nowait('powerwatch KEY_POWER ts=%d' % int(time.time()))
                 clear_stale_blank_marker()
+                # A short press while the power menu is showing dismisses it
+                # and leaves the panel lit.  Querying IsOpen is skipped in
+                # test mode (--menu-cmd), where there is no session modal.
+                if menu_hold.seconds > 0 and menu_cmd is None:
+                    cur_uid, cur_gid = session_ids()
+                    if power_menu_is_open(cur_uid, cur_gid):
+                        print('KEY_POWER press -> dismiss power menu', flush=True)
+                        log('power menu open -> short press dismisses')
+                        survlog_nowait('powerwatch MENU-DISMISS')
+                        show_power_menu(cur_uid, cur_gid, method='Close')
+                        return 0.0
                 if integrity is not None:
                     # A press is OUR transition: ignore the detectors
                     # for its duration (the lit-panel-with-state window
