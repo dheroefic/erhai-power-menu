@@ -164,6 +164,29 @@ def read_brightness(glb=BL_GLOB):
         return None
 
 
+def menu_needs_wake(owned_blank, brightness, dsi_enabled, dp_connected):
+    """A GNOME idle/lock blank may have no power-button state marker."""
+    if owned_blank:
+        return True
+    # If an external display is active, a disabled internal DSI is intentional.
+    return not dp_connected and (brightness == 0 or dsi_enabled is False)
+
+
+def menu_display_state():
+    def values(pattern):
+        out = []
+        for path in glob.glob(pattern):
+            try:
+                with open(path) as fh:
+                    out.append(fh.read().strip())
+            except OSError:
+                pass
+        return out
+    dsi = values('/sys/class/drm/card*-DSI-1/enabled')
+    return (read_brightness(), 'enabled' in dsi if dsi else None,
+            'connected' in values('/sys/class/drm/card*-DP-*/status'))
+
+
 def find_input_nodes(names, sysfs_glob='/sys/class/input/input*/name'):
     """{device name: /dev/input/eventN} for the wanted input device names."""
     found = {}
@@ -1037,13 +1060,14 @@ def main(argv=None):
 
     def open_menu():
         clear_stale_blank_marker()
-        was_blanked = guard is not None and guard.blanked()
+        owned_blank = guard is not None and guard.blanked()
+        was_blanked = menu_needs_wake(owned_blank, *menu_display_state())
         if was_blanked:
             if integrity is not None:
                 integrity.suppress(INTEGRITY_PRESS_SUPPRESS_S)
                 integrity.last = None
                 integrity.pending.clear()
-            wake_cmd = panel_cmd + ['on'] if panel_cmd == list(TOGGLE) else panel_cmd
+            wake_cmd = panel_cmd + ['wake'] if panel_cmd == list(TOGGLE) else panel_cmd
             t0 = time.monotonic()
             run_toggle(wake_cmd, guard)
             log('power menu: woke blanked panel in %.3fs' % (time.monotonic() - t0))

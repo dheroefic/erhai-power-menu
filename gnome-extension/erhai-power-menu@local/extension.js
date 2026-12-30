@@ -26,6 +26,13 @@ const LOGIN1_BUS = 'org.freedesktop.login1';
 const LOGIN1_PATH = '/org/freedesktop/login1';
 const LOGIN1_IFACE = 'org.freedesktop.login1.Manager';
 
+// The session mode changes BEFORE ScreenShield.locked in GNOME 50's
+// lock animation. Treat either as restricted, including the password dialog.
+function isLockState() {
+    return Boolean(Main.sessionMode?.isLocked || Main.sessionMode?.isGreeter ||
+        Main.screenShield?.locked);
+}
+
 function isSystemDark(ifaceSettings) {
     try {
         const scheme = ifaceSettings.get_string('color-scheme');
@@ -134,7 +141,7 @@ class PowerMenuDialog extends ModalDialog.ModalDialog {
             styleClass: 'erhai-power-title',
         }));
 
-        const isLocked = Boolean(Main.screenShield?.locked);
+        const isLocked = isLockState();
 
         const grid = new St.BoxLayout({
             orientation: Clutter.Orientation.VERTICAL,
@@ -148,7 +155,7 @@ class PowerMenuDialog extends ModalDialog.ModalDialog {
             styleClass: 'erhai-power-tile-lock',
             reactive: !isLocked,
             action: () => {
-                if (Main.screenShield && !Main.screenShield.locked)
+                if (Main.screenShield && !isLockState())
                     Main.screenShield.lock(true);
             },
         }));
@@ -168,7 +175,10 @@ class PowerMenuDialog extends ModalDialog.ModalDialog {
             iconName: 'system-log-out-symbolic',
             styleClass: 'erhai-power-tile-logout',
             reactive: !isLocked,
-            action: () => callSessionLogout(),
+            action: () => {
+                if (!isLockState())
+                    callSessionLogout();
+            },
         }));
         row2.add_child(this._makeTile({
             label: 'Restart',
@@ -407,6 +417,17 @@ class PowerMenuDialog extends ModalDialog.ModalDialog {
 export default class ErhaiPowerMenuExtension extends Extension {
     enable() {
         this._dialog = null;
+        this._dialogLocked = false;
+        this._retryId = 0;
+        this._sessionModeId = Main.sessionMode.connect('updated', () => this._syncLockState());
+        this._shieldId = Main.screenShield?.connect('locked-changed', () => this._syncLockState()) ?? 0;
+        this._sleepSubId = Gio.DBus.system.signal_subscribe(
+            LOGIN1_BUS, LOGIN1_IFACE, 'PrepareForSleep', LOGIN1_PATH, null,
+            Gio.DBusSignalFlags.NONE,
+            (_conn, _sender, _path, _iface, _signal, params) => {
+                if (params.deep_unpack()[0])
+                    this.Close();
+            });
         this._ifaceSettings = new Gio.Settings({
             schema_id: 'org.gnome.desktop.interface',
         });
@@ -428,8 +449,13 @@ export default class ErhaiPowerMenuExtension extends Extension {
             (_conn, _sender, _path, _iface, _signal, params) => {
                 try {
                     const [active] = params.deep_unpack();
-                    if (active)
+                    // An explicit power-menu request on the lock screen must
+                    // survive the delayed ActiveChanged(true) from the lock
+                    // animation. The real suspend signal closes it instead.
+                    if (active && !isLockState())
                         this.Close();
+                    else if (active)
+                        this._syncLockState();
                 } catch (_e) {
                     // ignore malformed signal
                 }
@@ -438,6 +464,15 @@ export default class ErhaiPowerMenuExtension extends Extension {
     }
 
     disable() {
+        if (this._sessionModeId)
+            Main.sessionMode.disconnect(this._sessionModeId);
+        this._sessionModeId = 0;
+        if (this._shieldId)
+            Main.screenShield?.disconnect(this._shieldId);
+        this._shieldId = 0;
+        if (this._sleepSubId)
+            Gio.DBus.system.signal_unsubscribe(this._sleepSubId);
+        this._sleepSubId = 0;
         if (this._ifaceSettings && this._themeChangedIds) {
             for (const id of this._themeChangedIds)
                 this._ifaceSettings.disconnect(id);
@@ -460,23 +495,49 @@ export default class ErhaiPowerMenuExtension extends Extension {
             this._dialog.setDark(isSystemDark(this._ifaceSettings));
     }
 
+    _syncLockState() {
+        // Do not retain an unlocked menu (especially Logout) across lock, or
+        // a lock-screen modal across successful authentication.
+        if (this._dialog && this._dialogLocked !== isLockState())
+            this.Close();
+    }
+
     Show() {
-        if (this._dialog)
+        if (this._dialog || this._retryId)
             return;
+        this._openDialog(0);
+    }
+
+    _openDialog(attempt) {
         const dark = this._ifaceSettings ? isSystemDark(this._ifaceSettings) : true;
         const dlg = new PowerMenuDialog(() => {
             if (this._dialog === dlg)
                 this._dialog = null;
         }, dark);
         this._dialog = dlg;
+        this._dialogLocked = isLockState();
         if (!dlg.open()) {
-            logError(new Error('pushModal failed'), 'erhai-power-menu: could not open dialog');
             this._dialog = null;
             dlg.destroy();
+            // ScreenShield can be changing its modal grab on wake/lock.
+            // Retry a bounded number of times, without dropping its grab.
+            if (isLockState() && attempt < 4) {
+                this._retryId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 150, () => {
+                    this._retryId = 0;
+                    this._openDialog(attempt + 1);
+                    return GLib.SOURCE_REMOVE;
+                });
+            } else {
+                logError(new Error('pushModal failed'), 'erhai-power-menu: could not open dialog');
+            }
         }
     }
 
     Close() {
+        if (this._retryId) {
+            GLib.source_remove(this._retryId);
+            this._retryId = 0;
+        }
         if (this._dialog) {
             const dlg = this._dialog;
             this._dialog = null;
@@ -485,13 +546,13 @@ export default class ErhaiPowerMenuExtension extends Extension {
     }
 
     Toggle() {
-        if (this._dialog)
+        if (this._dialog || this._retryId)
             this.Close();
         else
             this.Show();
     }
 
     IsOpen() {
-        return this._dialog !== null;
+        return this._dialog !== null || this._retryId !== 0;
     }
 }
